@@ -65,8 +65,12 @@ export const api = {
   getRequest: (id: string) => request<{ request: HelpRequest }>(`/api/requests/${encodeURIComponent(id)}`),
   createTextRequest: (text: string) =>
     request<{ request: HelpRequest }>('/api/requests', { method: 'POST', body: json({ text }) }),
-  createVoiceRequest: (form: FormData) =>
-    request<{ request: HelpRequest }>('/api/requests/voice', { method: 'POST', body: form }),
+  /** A spoken request, already recognised and translated on the phone. No audio is sent. */
+  createVoiceRequest: (input: { text: string; transcript: string | null; language: string }) =>
+    request<{ request: HelpRequest }>('/api/requests', {
+      method: 'POST',
+      body: json({ ...input, source: 'voice' }),
+    }),
   setStatus: (id: string, status: RequestStatus) =>
     request<{ request: HelpRequest }>(`/api/requests/${encodeURIComponent(id)}`, {
       method: 'PATCH',

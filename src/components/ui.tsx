@@ -12,13 +12,21 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { type Colors, radius, space, TAP_TARGET, type, useColors } from '@/lib/theme';
+import { cardShadow, type Colors, radius, space, TAP_TARGET, type, useColors, useScheme } from '@/lib/theme';
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+export function Screen({
+  children,
+  scroll = true,
+  edges = ['left', 'right'],
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  edges?: ('top' | 'bottom' | 'left' | 'right')[];
+}) {
   const c = useColors();
   const content = <View style={styles.content}>{children}</View>;
   return (
-    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: c.background }}>
+    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.background }}>
       {scroll ? (
         <ScrollView
           contentContainerStyle={{ flexGrow: 1 }}
@@ -48,20 +56,23 @@ function makeText(variant: keyof typeof type, role?: 'header') {
   };
 }
 
+export const Display = makeText('display', 'header');
 export const Title = makeText('title', 'header');
 export const Heading = makeText('heading', 'header');
 export const Body = makeText('body');
 export const BodyStrong = makeText('bodyStrong');
 export const Small = makeText('small');
 
+type Variant = 'primary' | 'secondary' | 'sage' | 'danger' | 'plain';
+
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: Variant;
   busy?: boolean;
   disabled?: boolean;
   hint?: string;
-  icon?: ReactNode;
+  icon?: (color: string) => ReactNode;
 };
 
 export function Button({ label, onPress, variant = 'primary', busy, disabled, hint, icon }: ButtonProps) {
@@ -78,20 +89,29 @@ export function Button({ label, onPress, variant = 'primary', busy, disabled, hi
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: palette.bg, borderColor: palette.border, opacity: inactive ? 0.6 : pressed ? 0.85 : 1 },
+        {
+          backgroundColor: palette.bg,
+          borderColor: palette.border,
+          opacity: inactive ? 0.55 : 1,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+        },
       ]}>
-      {busy ? <ActivityIndicator color={palette.fg} /> : icon}
-      <Text style={[type.bodyStrong, { color: palette.fg }]}>{label}</Text>
+      {busy ? <ActivityIndicator color={palette.fg} /> : icon?.(palette.fg)}
+      <Text style={[type.bodyStrong, { color: palette.fg, textAlign: 'center', flexShrink: 1 }]}>{label}</Text>
     </Pressable>
   );
 }
 
-function buttonPalette(c: Colors, variant: NonNullable<ButtonProps['variant']>) {
+function buttonPalette(c: Colors, variant: Variant) {
   switch (variant) {
     case 'primary':
       return { bg: c.primary, fg: c.onPrimary, border: c.primary };
+    case 'sage':
+      return { bg: c.sageSoft, fg: c.sage, border: c.sageSoft };
     case 'danger':
       return { bg: c.surface, fg: c.danger, border: c.danger };
+    case 'plain':
+      return { bg: 'transparent', fg: c.primary, border: 'transparent' };
     default:
       return { bg: c.surface, fg: c.primary, border: c.primary };
   }
@@ -99,21 +119,33 @@ function buttonPalette(c: Colors, variant: NonNullable<ButtonProps['variant']>) 
 
 type FieldProps = Omit<TextInputProps, 'style'> & { label: string; error?: string | null; password?: boolean };
 
-export function Field({ label, error, password, ...input }: FieldProps) {
+export function Field({ label, error, password, multiline, ...input }: FieldProps) {
   const c = useColors();
   const [hidden, setHidden] = useState(true);
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: space.xs }}>
       <Text style={[type.bodyStrong, { color: c.text }]} nativeID={`${label}-label`}>
         {label}
       </Text>
-      <View style={[styles.field, { backgroundColor: c.surface, borderColor: error ? c.danger : c.border }]}>
+      <View
+        style={[
+          styles.field,
+          {
+            backgroundColor: c.surface,
+            borderColor: error ? c.danger : focused ? c.primary : c.fieldBorder,
+            alignItems: multiline ? 'flex-start' : 'center',
+          },
+        ]}>
         <TextInput
           accessibilityLabel={label}
           accessibilityLabelledBy={`${label}-label`}
           placeholderTextColor={c.textMuted}
           secureTextEntry={password && hidden}
-          style={[type.body, styles.input, { color: c.text }]}
+          multiline={multiline}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[type.body, styles.input, multiline && { minHeight: 160 }, { color: c.text }]}
           {...input}
         />
         {password && (
@@ -154,24 +186,48 @@ export function Notice({ tone = 'info', children, style }: { tone?: NoticeTone; 
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const c = useColors();
-  return <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }, style]}>{children}</View>;
+  const scheme = useScheme();
+  return (
+    <View style={[styles.card, cardShadow(scheme), { backgroundColor: c.surface, borderColor: c.border }, style]}>
+      {children}
+    </View>
+  );
+}
+
+/** A thick rounded progress bar with an accessible value. */
+export function ProgressBar({ value, label }: { value: number; label: string }) {
+  const c = useColors();
+  const percent = Math.round(Math.max(0, Math.min(1, value)) * 100);
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: percent }}
+      style={[styles.track, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+      <View style={[styles.fill, { width: `${Math.max(percent, 4)}%`, backgroundColor: c.sage }]} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', padding: space.lg, gap: space.lg },
   button: {
     minHeight: TAP_TARGET,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     borderWidth: 2,
     paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
   },
-  field: { minHeight: TAP_TARGET, borderWidth: 2, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: TAP_TARGET - 4 },
+  field: { minHeight: TAP_TARGET, borderWidth: 2, borderRadius: radius.md, flexDirection: 'row' },
+  input: { flex: 1, paddingHorizontal: space.md, paddingVertical: space.md, minHeight: TAP_TARGET - 4 },
   reveal: { minHeight: TAP_TARGET - 4, justifyContent: 'center', paddingHorizontal: space.md },
-  notice: { borderRadius: radius.md, padding: space.md, gap: space.xs },
+  notice: { borderRadius: radius.md, padding: space.md, gap: space.sm },
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.lg, gap: space.sm },
+  track: { height: 20, borderRadius: radius.pill, overflow: 'hidden', borderWidth: 1 },
+  fill: { height: '100%', borderRadius: radius.pill },
 });

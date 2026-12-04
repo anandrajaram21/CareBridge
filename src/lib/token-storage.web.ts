@@ -1,6 +1,4 @@
-// expo-secure-store has no web implementation; the web build keeps the session in localStorage.
-const KEY = 'carebridge.session';
-
+// expo-secure-store has no web implementation; the web build keeps these in localStorage.
 function storage(): Storage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
@@ -9,8 +7,13 @@ function storage(): Storage | null {
   }
 }
 
-export const tokenStorage = {
-  get: async () => storage()?.getItem(KEY) ?? null,
-  set: async (token: string) => storage()?.setItem(KEY, token),
-  clear: async () => storage()?.removeItem(KEY),
-};
+function item(key: string) {
+  return {
+    get: async () => storage()?.getItem(key) ?? null,
+    set: async (value: string) => storage()?.setItem(key, value),
+    clear: async () => storage()?.removeItem(key),
+  };
+}
+
+export const tokenStorage = item('carebridge.session');
+export const onboardingStorage = item('carebridge.onboarded');

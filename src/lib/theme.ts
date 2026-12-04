@@ -1,64 +1,47 @@
 import { useColorScheme } from 'react-native';
 
-// High-contrast palette: every text/background pair below meets WCAG AAA (7:1) for body text.
-const light = {
-  background: '#F6F7F9',
-  surface: '#FFFFFF',
-  surfaceMuted: '#ECEFF3',
-  border: '#C5CBD3',
-  text: '#101418',
-  textMuted: '#3D4651',
-  primary: '#0B4FA8',
-  onPrimary: '#FFFFFF',
-  record: '#B3261E',
-  onRecord: '#FFFFFF',
-  success: '#1B5E20',
-  successBg: '#E3F1E4',
-  warning: '#6B4A00',
-  warningBg: '#FFF1CC',
-  danger: '#9A1B13',
-  dangerBg: '#FDE7E5',
-  focus: '#0B4FA8',
-};
+import { type Colors, palettes } from './palette';
 
-const dark: typeof light = {
-  background: '#0D1117',
-  surface: '#161B22',
-  surfaceMuted: '#21262D',
-  border: '#48515C',
-  text: '#F4F6F8',
-  textMuted: '#C4CBD3',
-  primary: '#8EC1FF',
-  onPrimary: '#06203F',
-  record: '#FF8A80',
-  onRecord: '#3B0000',
-  success: '#9BE1A0',
-  successBg: '#16301A',
-  warning: '#FFD772',
-  warningBg: '#33290F',
-  danger: '#FFB4AB',
-  dangerBg: '#3D1512',
-  focus: '#8EC1FF',
-};
+export { type Colors, palettes } from './palette';
 
-export type Colors = typeof light;
+/** Nunito, loaded in the root layout. Custom fonts need one family per weight on iOS. */
+export const fonts = {
+  regular: 'Nunito_400Regular',
+  semibold: 'Nunito_600SemiBold',
+  bold: 'Nunito_700Bold',
+  extrabold: 'Nunito_800ExtraBold',
+} as const;
 
 /** Large type by default; it still scales with the system text size setting. */
 export const type = {
-  title: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
-  heading: { fontSize: 26, lineHeight: 32, fontWeight: '700' },
-  body: { fontSize: 21, lineHeight: 29 },
-  bodyStrong: { fontSize: 21, lineHeight: 29, fontWeight: '600' },
-  small: { fontSize: 18, lineHeight: 25 },
+  display: { fontSize: 38, lineHeight: 46, fontFamily: fonts.extrabold },
+  title: { fontSize: 32, lineHeight: 40, fontFamily: fonts.extrabold },
+  heading: { fontSize: 26, lineHeight: 33, fontFamily: fonts.bold },
+  body: { fontSize: 21, lineHeight: 30, fontFamily: fonts.regular },
+  bodyStrong: { fontSize: 21, lineHeight: 30, fontFamily: fonts.bold },
+  small: { fontSize: 18, lineHeight: 25, fontFamily: fonts.semibold },
 } as const;
 
-export const space = { xs: 6, sm: 10, md: 16, lg: 24, xl: 32 } as const;
-export const radius = { md: 14, lg: 22 } as const;
+export const space = { xs: 6, sm: 10, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
+export const radius = { md: 20, lg: 28, pill: 999 } as const;
 /** Minimum height for anything tappable (well above the 44pt guideline). */
 export const TAP_TARGET = 64;
 
-export function useColors(): Colors {
-  return useColorScheme() === 'dark' ? dark : light;
+export function useScheme(): 'light' | 'dark' {
+  return useColorScheme() === 'dark' ? 'dark' : 'light';
 }
 
-export const palettes = { light, dark };
+export function useColors(): Colors {
+  return palettes[useScheme()];
+}
+
+/** Soft warm shadow for cards (iOS); Android uses elevation. */
+export function cardShadow(scheme: 'light' | 'dark') {
+  return {
+    shadowColor: scheme === 'dark' ? '#000000' : '#7A4A2E',
+    shadowOpacity: scheme === 'dark' ? 0.35 : 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  } as const;
+}

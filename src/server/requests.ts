@@ -4,7 +4,7 @@ import { newId } from './auth';
 import { classifyRequest } from './classify/jev';
 import { getDb } from './db/client';
 import { type HelpRequestRow, helpRequests } from './db/schema';
-import { languageName } from './speech/whisper';
+import { languageName } from './language';
 
 import { EMERGENCY_THRESHOLD, type HelpRequest, type RequestSource, type RequestStatus } from '@/shared/requests';
 

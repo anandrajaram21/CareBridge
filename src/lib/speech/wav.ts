@@ -1,6 +1,5 @@
-// Pure-TypeScript WAV handling, shared by the server and the web client: parse PCM/float WAV, mix
-// down to mono, resample to the 16 kHz Whisper expects, and encode 16-bit WAV. The iOS and web apps
-// both upload WAV, so this is the common path.
+// Pure-TypeScript WAV handling: parse PCM/float WAV and mix down to mono, so the app can check a
+// recording's loudness before running Whisper on it; encode 16-bit WAV for tests.
 
 export const WHISPER_SAMPLE_RATE = 16_000;
 
@@ -75,34 +74,7 @@ function readSamples(
   return out;
 }
 
-/**
- * Resamples mono audio. Downsampling averages the source samples each output sample covers (a
- * simple low-pass, enough to keep speech intelligible); upsampling interpolates linearly.
- */
-export function resample(samples: Float32Array, from: number, to: number): Float32Array {
-  if (from === to) return samples;
-  const ratio = from / to;
-  const length = Math.floor(samples.length / ratio);
-  const out = new Float32Array(length);
-  for (let i = 0; i < length; i++) {
-    const position = i * ratio;
-    if (ratio > 1) {
-      const startIndex = Math.floor(position);
-      const endIndex = Math.min(samples.length, Math.floor(position + ratio));
-      let sum = 0;
-      for (let j = startIndex; j < endIndex; j++) sum += samples[j]!;
-      out[i] = sum / Math.max(1, endIndex - startIndex);
-    } else {
-      const left = Math.floor(position);
-      const right = Math.min(left + 1, samples.length - 1);
-      const t = position - left;
-      out[i] = samples[left]! * (1 - t) + samples[right]! * t;
-    }
-  }
-  return out;
-}
-
-/** 16-bit PCM mono WAV. Used by the web client and tests. */
+/** 16-bit PCM mono WAV. Used by tests. */
 export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);

@@ -6,7 +6,7 @@
 
 **Older people ask for help by speaking, in their own language.**
 
-One Expo app with its own API: speech is transcribed and translated on the server with a local Whisper model,<br>
+One Expo app with its own API: speech is transcribed and translated **on the phone** with `whisper.rn`,<br>
 then sorted into food, medicine, transport, household or personal care with Jev.
 
 [![CI](https://github.com/anandrajaram21/CareBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/anandrajaram21/CareBridge/actions/workflows/ci.yml)
@@ -15,9 +15,9 @@ then sorted into food, medicine, transport, household or personal care with Jev.
 [![Bun](https://img.shields.io/badge/Bun-1.4-f9f1e1?logo=bun&logoColor=black)](https://bun.sh)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-<img src="docs/screenshots/ask-for-help.png" alt="Ask for help screen with a large record button" width="240">
-<img src="docs/screenshots/request-dark.png" alt="A request in Tamil, translated and sorted as food, in dark mode" width="240">
-<img src="docs/screenshots/history.png" alt="Request history with statuses" width="240">
+<img src="docs/screenshots/ask-for-help.png" alt="Ask for help screen with a large warm record button" width="240">
+<img src="docs/screenshots/history.png" alt="Request history with step indicators and original transcript" width="240">
+<img src="docs/screenshots/request-dark.png" alt="A spoken Hindi request translated to English in warm dark mode" width="240">
 
 </div>
 
@@ -25,100 +25,95 @@ then sorted into food, medicine, transport, household or personal care with Jev.
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.2+, Node 22.13+ (the API uses the built-in `node:sqlite`), and Xcode or
-Android Studio for a simulator, or the Expo Go app on a phone.
+Requires [Bun](https://bun.sh) 1.2+, Node 22.13+ (for `expo serve` / `node:sqlite`), and Xcode or
+Android Studio for a development build. Because `whisper.rn` runs natively on the device, **Expo Go
+cannot run speech recognition** — use a dev build (`bun run ios` or `bun run android`).
 
 ```sh
 git clone https://github.com/anandrajaram21/CareBridge.git
 cd CareBridge
 bun install
-bun run setup:model      # optional: downloads Whisper (~240 MB) now instead of on the first voice request
-cp .env.example .env     # then set TYPESAFE_API_KEY (optional, see below)
-bun run ios              # Metro serves the app and the API routes; opens the iOS simulator
+cp .env.example .env     # optionally set TYPESAFE_API_KEY (see below)
+bun run ios              # builds the dev client, starts Metro + API routes, opens the simulator
 ```
 
 The dev server is both the app bundler and the API server, so there is nothing else to start. The SQLite
 database is created and migrated at `data/carebridge.db` on the first request.
 
+On first launch, the app downloads the on-device Whisper model (`ggml-small-q5_1.bin`, ~190 MB) once
+with a resumable progress screen. After that, speech recognition works offline on the phone.
+
 ### Sorting requests with Jev (optional)
 
-Requests are classified by [Jev](https://docs.typesafe.ai) through the TypeSafe AI SDK. Put your key in
-`.env` (Expo loads it for the API routes; it is never bundled into the app):
+Requests are classified on the server by [Jev](https://docs.typesafe.ai) through the TypeSafe AI SDK.
+Put your key in `.env` (Expo loads it for API routes only; it is never bundled into the app):
 
 ```sh
 TYPESAFE_API_KEY=ts_...
 ```
 
 Without a key everything still works: requests are saved as **Not sorted yet** (`unclassified`) and the app
-shows a note saying automatic sorting is off. `GET /api/health` reports `"classification": "jev"` or `"off"`.
-
-### Audio requirements
-
-- The iOS app records 16 kHz mono WAV, which the server decodes in TypeScript. No extra tools needed.
-- Other formats (m4a from Android, curl uploads) are converted with `ffmpeg` if it is on `PATH`, or
-  macOS's built-in `afconvert`. On Linux, install ffmpeg (`apt install ffmpeg`) or set `FFMPEG_PATH`.
-- The browser version converts its recording to WAV before uploading.
+shows a clear note saying automatic sorting is off. `GET /api/health` reports `"classification": "jev"` or `"off"`.
 
 ## Features
 
-- **Speak in your own language.** Whisper detects the language, translates the request to English for
-  volunteers and keeps the original words. See [Languages](#languages) for what works well.
-- **Sorted automatically.** One Jev call answers five questions: is this a request for help, which
-  category, does it fit any category, how urgent is it, and is it an emergency.
-- **Emergency banner.** Requests that describe a fall, chest pain and so on show a "Call 112" button.
-- **Built for older eyes and hands.** 21pt body text that scales with the system setting, 64pt tap
-  targets, a 240pt record button, high-contrast colours in light and dark mode, and VoiceOver labels throughout.
-- **Request history.** Every request with its category, urgency and status (waiting, done, cancelled).
-  People mark requests done or cancel them themselves.
-- **Type instead.** A text box for people who prefer typing, or when it's noisy.
+- **Private on-device speech.** `whisper.rn` runs Whisper small (5-bit quantized, ~190 MB) directly on the
+  phone using the GPU/Neural Engine. Audio is never uploaded — only the English text and original-language
+  transcript are sent to your server.
+- **Sorted automatically.** One server-side Jev call answers five questions: is this a request for help,
+  which category, does it fit any category, how urgent is it, and is it an emergency.
+- **Emergency banner.** Requests describing a fall, chest pain and similar emergencies show a "Call 112" button.
+- **Warm, accessible UI.** Cream, terracotta and sage palette (plus a deep warm-brown dark mode), Nunito
+  typography, 21pt body text that scales with system settings, 64pt tap targets, a pulsing record button
+  with live audio levels, friendly category illustrations, and WCAG AA contrast verified in tests.
+- **Request history.** Every request with its category, step tracker (Sent → Seen → Done) and original
+  transcript. People can mark requests done or cancel them themselves.
+- **Type instead.** A text box for people who prefer typing, or when it's noisy (also works on web).
 
 ## How it works
 
 ```
-iPhone ──WAV──▶ POST /api/requests/voice ──▶ decode to 16 kHz mono ──▶ Whisper (local, ONNX)
-                                                                         │ language + English translation
-                                             SQLite ◀── store ◀── Jev: category, urgency, emergency
+iPhone / Android (whisper.rn, on-device)
+  mic ──▶ 16 kHz mono WAV ──▶ Whisper small (q5_1) ──▶ language + transcript + English text
+                                                          │ JSON only (no audio leaves phone)
+                                                          ▼
+                                            POST /api/requests ──▶ Jev (category, urgency, emergency)
+                                                                       │
+                                                                       ▼
+                                                                    SQLite
 ```
 
 | Path | What it does |
 | --- | --- |
-| [`src/app/`](src/app) | Screens (Expo Router): sign in, sign up, ask for help, history, request detail, account |
-| [`src/app/api/`](src/app/api) | API routes (`+api.ts`): auth, requests, voice upload, health |
-| [`src/server/auth.ts`](src/server/auth.ts) | scrypt password hashing and session tokens |
-| [`src/server/speech/whisper.ts`](src/server/speech/whisper.ts) | Whisper via `@huggingface/transformers`: language detection, translation, transcript |
-| [`src/server/speech/decode.ts`](src/server/speech/decode.ts) | Upload to 16 kHz mono samples (WAV in TypeScript, others via ffmpeg/afconvert) |
-| [`src/server/classify/questions.ts`](src/server/classify/questions.ts) | The questions Jev answers and how the answers become a category |
-| [`src/server/classify/jev.ts`](src/server/classify/jev.ts) | The Jev client; degrades to `unclassified` without a key or on errors |
-| [`src/server/db/`](src/server/db) | Drizzle schema and the `node:sqlite` connection; migrations in [`drizzle/`](drizzle) |
-| [`src/shared/`](src/shared) | Types, labels and WAV helpers shared by app and server |
-| [`test/`](test) | Vitest: API routes, classification, audio pipeline, opt-in model and Jev tests |
+| [`src/app/`](src/app) | Screens (Expo Router): welcome/model download, sign in, sign up, ask for help, history, request detail, account, write |
+| [`src/app/api/`](src/app/api) | API routes (`+api.ts`): auth, requests (text + on-device voice metadata), health |
+| [`src/lib/speech/`](src/lib/speech) | On-device Whisper engine (`whisper.rn`), resumable model downloader, silence guard, speech context |
+| [`src/lib/palette.ts`](src/lib/palette.ts) | Warm light/dark colour palettes and WCAG contrast helper |
+| [`src/components/`](src/components) | Accessible UI primitives, pulsing record button & waveform, category illustrations, request cards |
+| [`src/server/auth.ts`](src/server/auth.ts) | scrypt password hashing and opaque bearer session tokens |
+| [`src/server/classify/`](src/server/classify) | Jev questions, pure answer interpreter, and graceful fallback client |
+| [`src/server/db/`](src/server/db) | Drizzle schema and `node:sqlite` connection; migrations in [`drizzle/`](drizzle) |
+| [`src/shared/`](src/shared) | Types and labels shared by app and server |
+| [`test/`](test) | Vitest: API routes, classification, on-device speech pipeline, resumable downloader, WCAG contrast, opt-in live Jev |
 
-**Auth.** Passwords are hashed with scrypt. Signing in returns a random 256-bit bearer token that the app
-keeps in the iOS Keychain (`expo-secure-store`); the database stores only its SHA-256, with a 30-day
-expiry. The original backend used JWT access and refresh tokens. A single server with its own database
-doesn't need stateless tokens, and opaque sessions can be revoked on sign-out.
+**Auth.** Passwords are hashed with scrypt. Signing in returns a random 256-bit bearer token kept in the
+iOS Keychain / Android Keystore (`expo-secure-store`); the database stores only its SHA-256, with a 30-day
+expiry so sign-out revokes sessions immediately.
 
-**Speech model.** The default is `onnx-community/whisper-small` (8-bit, ~240 MB), the smallest Whisper
-that handles Indian languages usably. Override it with `WHISPER_MODEL`. Weights download to `models/`
-(git-ignored). The first voice request takes about 20 seconds on an M-series Mac while the model loads.
-After that, a 5-second request takes a few seconds.
+**Speech model.** Uses `whisper.cpp`'s `ggml-small-q5_1.bin` (~190 MB, pinned to a Hugging Face commit).
+The downloader supports HTTP Range resume across restarts. Near-silent recordings are rejected before
+running Whisper so the model doesn't hallucinate phrases on silence.
 
 ### Languages
 
-Results from the test clips in this repo (synthesized speech, so real voices will vary):
+Because the phone runs `whisper-small` directly:
 
-| Language | `whisper-tiny` / `whisper-base` | `whisper-small` (default) | `whisper-small` + NLLB |
-| --- | --- | --- | --- |
-| English | correct | correct | (not used) |
-| Hindi | wrong script or partly wrong | correct transcript, good translation | (not used: Whisper is better) |
-| Tamil | rough transcript, unrelated translation | correct transcript, **unrelated translation** | correct translation |
-| Kannada | detected as Bengali | garbled transcript | garbled (needs a better transcript) |
+- **English** transcribes accurately.
+- **Hindi** transcribes and translates to English well (verified on-device with the bundled Hindi sample).
+- **Tamil** transcribes well, though Whisper-small's direct Tamil-to-English translation can be unreliable.
+- **Kannada** and lower-resource languages need a larger Whisper model than fits comfortably on a phone.
 
-Whisper-small's own Tamil-to-English translation is unreliable. To fix that, set
-`TRANSLATION_MODEL=Xenova/nllb-200-distilled-600M` (~880 MB, downloaded on first use or by
-`bun run setup:model`). Non-English transcripts other than Hindi and Urdu are then translated by NLLB
-instead. Either way, Jev also sees the original-language transcript, and the app shows it to the person
-under "You said". Kannada needs a larger Whisper (`whisper-medium` or bigger) to transcribe properly.
+The original-language transcript is always saved alongside the English translation and shown under **You said**.
 
 ## Running a server
 
@@ -127,44 +122,51 @@ bun run build            # expo export: the web app plus a Node server bundle in
 bun run serve            # expo serve: serves dist/ including the API routes on port 8081
 ```
 
-`expo serve` reads configuration from the environment, so export `TYPESAFE_API_KEY` (and any other
-settings from `.env.example`) in the shell that runs it.
-
-For a native build that talks to a deployed server, set `EXPO_PUBLIC_API_URL`. Development builds don't
-need it: they call the Metro dev server.
+Export `TYPESAFE_API_KEY` (and any other settings from `.env.example`) in the shell running `expo serve`.
+For a native build talking to a deployed server, set `EXPO_PUBLIC_API_URL`.
 
 ## Development
 
 | Task | Command |
 | --- | --- |
+| Build & run iOS dev client | `bun run ios` |
+| Build & run Android dev client | `bun run android` |
 | Dev server (app + API) | `bun start` |
 | Type check | `bun run typecheck` |
 | Lint | `bun run lint` |
 | Unit tests (Vitest, 2 workers) | `bun run test` |
 | All of the above | `bun run check` |
-| Real Whisper test (downloads the model) | `bun run test:model` |
 | Real Jev test (needs `TYPESAFE_API_KEY`) | `bun run test:jev` |
 | End-to-end against a running server | `bun run e2e [http://localhost:8081]` |
-| New DB migration after editing the schema | `bun run db:generate` |
+| New DB migration after schema change | `bun run db:generate` |
 
-In development builds, the Ask for help screen has a **Send sample recording (Hindi)** button, because the
-simulator microphone is usually silent. See [AGENTS.md](AGENTS.md) for codebase conventions.
+In development builds, the Ask for help screen includes a **Send sample recording (Hindi)** button that
+runs the bundled Hindi clip through on-device Whisper, because simulator microphones are usually silent.
+See [AGENTS.md](AGENTS.md) for codebase conventions.
 
 ## FAQ
 
 <details>
-<summary><b>Is any audio sent to a third party?</b></summary>
+<summary><b>Is any audio sent to a server or third party?</b></summary>
 
-No. Audio goes only to your CareBridge server and is transcribed there. It isn't stored. Only the English
-text (and the original-language transcript) is sent to Jev for sorting, and only when a key is set.
+No. Speech recognition and translation happen entirely on the phone with `whisper.rn`. Audio never leaves
+the device. Only the English text (and original-language transcript) is sent to your CareBridge server,
+and to Jev for sorting when `TYPESAFE_API_KEY` is configured.
+</details>
+
+<details>
+<summary><b>Why doesn't this work in Expo Go?</b></summary>
+
+`whisper.rn` compiles `whisper.cpp` as a native module so it can use Apple's Metal GPU / Neural Engine
+and Android's native acceleration. Expo Go only includes a fixed set of native modules, so CareBridge uses
+an Expo development build (`bun run ios` / `bun run android`).
 </details>
 
 <details>
 <summary><b>What happens when someone says nothing?</b></summary>
 
-Recordings that are near-silent are rejected before Whisper runs, with a "We couldn't hear anything"
-message. Whisper tends to invent sentences for silence. If Jev decides the words aren't a request for
-help, the request is filed as "Other help" with a note asking the person to try again.
+Near-silent recordings are rejected on the phone before Whisper runs, with a "We couldn't hear anything"
+message. Whisper tends to invent sentences on silence.
 </details>
 
 <details>

@@ -27,7 +27,7 @@ export default function SignUp() {
 
   return (
     <Screen>
-      <Body muted>A family member can help you fill this in.</Body>
+      <Body muted>Welcome! A family member can help you fill this in.</Body>
       <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
       <Field
         label="Email"

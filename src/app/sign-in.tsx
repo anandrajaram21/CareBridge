@@ -1,8 +1,9 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Body, Button, Field, Notice, Screen, Title } from '@/components/ui';
+import { WelcomeArt } from '@/components/illustrations';
+import { Body, Button, Display, Field, Notice, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { space } from '@/lib/theme';
 
@@ -26,17 +27,12 @@ export default function SignIn() {
   }
 
   return (
-    <Screen>
+    <Screen edges={['top', 'left', 'right']}>
       <View style={{ alignItems: 'center', gap: space.sm }}>
-        <Image
-          source={require('@/assets/images/icon.png')}
-          style={{ width: 96, height: 96, borderRadius: 22 }}
-          accessibilityIgnoresInvertColors
-          accessible={false}
-        />
-        <Title center>CareBridge</Title>
+        <WelcomeArt size={150} />
+        <Display center>CareBridge</Display>
         <Body muted center>
-          Ask for help with food, medicine, travel and more, just by speaking.
+          Ask for help with food, medicine, getting about and more, just by speaking.
         </Body>
       </View>
       <Field

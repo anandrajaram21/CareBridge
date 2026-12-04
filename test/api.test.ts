@@ -1,9 +1,10 @@
 // Calls the Expo Router API route handlers directly with standard Request objects, against a
-// temporary SQLite database, a fake Jev client and a stubbed Whisper.
-import { readFileSync } from 'node:fs';
+// temporary SQLite database and a fake Jev client. Speech is recognised on the phone, so spoken
+// requests arrive here as text.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { fakeJev, jevResult, useTempDatabase } from './helpers';
 
@@ -14,15 +15,8 @@ import * as health from '@/app/api/health+api';
 import * as me from '@/app/api/me+api';
 import * as requests from '@/app/api/requests+api';
 import * as requestById from '@/app/api/requests/[id]+api';
-import * as voice from '@/app/api/requests/voice+api';
 import { setJevClient } from '@/server/classify/jev';
-import { transcribe } from '@/server/speech/whisper';
 import type { AuthResponse, HelpRequest } from '@/shared/requests';
-
-vi.mock('@/server/speech/whisper', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/server/speech/whisper')>()),
-  transcribe: vi.fn(),
-}));
 
 const BASE = 'http://localhost:8081';
 
@@ -162,59 +156,59 @@ describe('request routes', () => {
   });
 });
 
-describe('voice route', () => {
-  const wav = readFileSync(path.join(__dirname, 'fixtures', 'en.wav'));
-
-  it('decodes, transcribes, translates and classifies an upload', async () => {
-    vi.mocked(transcribe).mockResolvedValueOnce({
-      text: 'I need to go to the hospital today. Please send a car.',
-      transcript: 'मुझे आज अस्पताल जाना है। कृपया गाड़ी भेज दीजिए।',
-      language: 'hi',
-      durationSeconds: 3,
-    });
+describe('spoken requests (recognised on the phone)', () => {
+  it('stores the English text, the original words and the language, and classifies them', async () => {
     const jev = fakeJev(jevResult({ category: 'transportation', urgency: [0.1, 0.8, 0.1] }));
     setJevClient(jev.client);
     const { token } = await signUp();
-    const form = new FormData();
-    form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'request.wav');
-
-    const response = await call(voice.POST, { token, body: form });
+    const response = await call(requests.POST, {
+      token,
+      body: {
+        source: 'voice',
+        text: 'I need to go to the hospital today. Please send a car.',
+        transcript: 'मुझे आज अस्पताल जाना है। कृपया गाड़ी भेज दीजिए।',
+        language: 'HI',
+      },
+    });
     expect(response.status).toBe(201);
     const { request } = (await response.json()) as { request: HelpRequest };
     expect(request).toMatchObject({
       source: 'voice',
       language: 'hi',
       languageName: 'Hindi',
+      transcript: 'मुझे आज अस्पताल जाना है। कृपया गाड़ी भेज दीजिए।',
       category: 'transportation',
       urgency: 'today',
     });
-    expect(vi.mocked(transcribe).mock.calls[0]?.[0].length).toBeGreaterThan(32_000);
-    expect(jev.calls[0]?.state).toMatchObject({ original_words: { language: 'Hindi' } });
+    expect(jev.calls[0]?.state).toMatchObject({
+      request: 'I need to go to the hospital today. Please send a car.',
+      original_words: { language: 'Hindi' },
+    });
   });
 
-  it('accepts a raw audio body and reports silence clearly', async () => {
-    vi.mocked(transcribe).mockResolvedValueOnce({ text: '', transcript: null, language: 'en', durationSeconds: 2 });
+  it('drops the transcript of an English request', async () => {
     const { token } = await signUp();
-    const response = await voice.POST(
-      new Request(`${BASE}/api/requests/voice`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'audio/wav' },
-        body: wav,
-      }),
-      {},
-    );
-    expect(response.status).toBe(422);
-    expect(((await response.json()) as { error: { code: string } }).error.code).toBe('no_speech');
+    const response = await call(requests.POST, {
+      token,
+      body: { source: 'voice', text: 'Please bring bread.', transcript: 'Please bring bread.', language: 'en' },
+    });
+    const { request } = (await response.json()) as { request: HelpRequest };
+    expect(request).toMatchObject({ source: 'voice', language: 'en', transcript: null });
   });
 
-  it('rejects a form without audio and unreadable audio', async () => {
+  it('rejects a bad language code, empty text and a typed request with a transcript', async () => {
     const { token } = await signUp();
-    const empty = new FormData();
-    empty.append('note', 'nothing');
-    expect((await call(voice.POST, { token, body: empty })).status).toBe(400);
-    const junk = new FormData();
-    junk.append('audio', new Blob(['definitely not audio']), 'x.bin');
-    expect((await call(voice.POST, { token, body: junk })).status).toBe(422);
+    const bad = await call(requests.POST, { token, body: { source: 'voice', text: 'Need rice', language: 'hindi!' } });
+    expect(bad.status).toBe(400);
+    const empty = await call(requests.POST, { token, body: { source: 'voice', text: '  ', language: 'hi' } });
+    expect(empty.status).toBe(400);
+    const typed = await call(requests.POST, { token, body: { text: 'Need rice please', transcript: 'x' } });
+    expect(typed.status).toBe(400);
+  });
+
+  it('has no audio upload route any more', async () => {
+    const voiceRoute = path.join(__dirname, '..', 'src', 'app', 'api', 'requests', 'voice+api.ts');
+    expect(existsSync(voiceRoute)).toBe(false);
   });
 });
 
